@@ -1,0 +1,108 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Server {
+  id           String   @id @default(uuid())
+  name         String
+  host         String
+  apiPort      Int      @default(8080)
+  apiUsername  String?
+  apiPassword  String?
+  isActive     Boolean  @default(true)
+  lastSeen     DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  routers       Router[]
+  services      Service[]
+  monitoredUrls MonitoredUrl[]
+
+  @@index([host])
+}
+
+model Router {
+  id          String   @id @default(uuid())
+  serverId    String
+  name        String
+  rule        String
+  service     String
+  entryPoints String[]
+  tls         Boolean  @default(false)
+  status      String
+  provider    String
+  updatedAt   DateTime @updatedAt
+
+  server       Server          @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  monitoredUrl MonitoredUrl?
+
+  @@unique([serverId, name])
+  @@index([serverId])
+}
+
+model Service {
+  id           String   @id @default(uuid())
+  serverId     String
+  name         String
+  type         String
+  loadBalancer Json?
+  status       String
+  provider     String
+  updatedAt    DateTime @updatedAt
+
+  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  @@unique([serverId, name])
+  @@index([serverId])
+}
+
+model MonitoredUrl {
+  id               String   @id @default(uuid())
+  serverId         String
+  routerId         String?  @unique
+  name             String
+  url              String
+  scheme           String   @default("https")
+  host             String
+  path             String?
+  checkInterval    Int      @default(30)
+  timeout          Int      @default(5000)
+  expectedStatus   Int      @default(200)
+  isActive         Boolean  @default(true)
+  isAutoDiscovered Boolean  @default(false)
+  lastCheck        DateTime?
+  lastStatus       String?
+  lastResponseTime Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  server  Server              @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  router  Router?             @relation(fields: [routerId], references: [id], onDelete: SetNull)
+  history HealthCheckHistory[]
+
+  @@index([serverId])
+  @@index([isActive])
+}
+
+model HealthCheckHistory {
+  id             String   @id @default(uuid())
+  monitoredUrlId String
+  status         String
+  responseTime   Int
+  statusCode     Int?
+  error          String?
+  checkedAt      DateTime @default(now())
+
+  monitoredUrl MonitoredUrl @relation(fields: [monitoredUrlId], references: [id], onDelete: Cascade)
+
+  @@index([monitoredUrlId])
+  @@index([checkedAt])
+}
